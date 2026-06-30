@@ -45,9 +45,10 @@ async function invokeEdgeFunction(fnName, payload) {
   const data = text ? JSON.parse(text) : null;
 
   if (!res.ok) {
-    throw new Error(
-      data?.error ?? `Edge function '${fnName}' returned HTTP ${res.status}`,
-    );
+    // Include the detail from the edge function for better diagnostics
+    const detail = data?.detail?.message ?? data?.detail?.statusCode ?? '';
+    const errorMsg = data?.error ?? `Edge function '${fnName}' returned HTTP ${res.status}`;
+    throw new Error(detail ? `${errorMsg} (${detail})` : errorMsg);
   }
 
   return data;
