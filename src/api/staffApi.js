@@ -136,9 +136,7 @@ export async function inviteStaff({ eventId, name, email, gate, eventEndsAt }) {
     email:       email.trim().toLowerCase(),
     gate:        gate.trim(),
     inviteToken: inviteToken,
-    staffAppBaseUrl: import.meta.env.DEV
-      ? `${window.location.origin}/staff`
-      : 'https://checkin.explarax.com/staff',
+    staffAppBaseUrl: `${window.location.origin}/staff`,
   }).catch((err) => {
     console.warn(
       '[inviteStaff] Email invite could not be sent — staff member was still created.',
@@ -196,6 +194,7 @@ export async function resendInvite(staffId, eventEndsAt) {
         expires_at:    expiresAt,
         revoked:       false,
         token_used_at: null,
+        bound_fingerprint: null,
       }),
     },
   );
@@ -203,5 +202,19 @@ export async function resendInvite(staffId, eventEndsAt) {
   if (result?.invite_token) {
     result.signed_token = await signStaffToken(result.invite_token);
   }
+
+  // Send the new invite email (fire-and-forget, same as initial invite)
+  if (result?.name && result?.email && result?.gate) {
+    invokeEdgeFunction('send-staff-invite', {
+      name:        result.name,
+      email:       result.email,
+      gate:        result.gate,
+      inviteToken: inviteToken,
+      staffAppBaseUrl: `${window.location.origin}/staff`,
+    }).catch((err) => {
+      console.warn('[resendInvite] Email could not be sent:', err?.message ?? err);
+    });
+  }
+
   return result;
 }
