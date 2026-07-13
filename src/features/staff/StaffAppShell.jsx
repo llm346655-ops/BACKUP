@@ -10,6 +10,7 @@ import { verifyStaffToken } from '../../lib/hmacLink.js';
 // ─────────────────────────────────────────────────────────────────────────────
 const setupKey = (token) => `explarax_setup_${token}`;
 const a2hsKey  = (token) => `explarax_a2hs_${token}`;
+const PWA_STAFF_URL_KEY = 'explarax_pwa_staff_url';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Desktop detection — desktops skip camera entirely
@@ -122,6 +123,10 @@ function StaffAppShell() {
         });
         setAuthStatus('authenticated');
 
+        // Save the current staff URL for PWA standalone mode.
+        // When the installed PWA opens at '/', it will redirect here.
+        try { localStorage.setItem(PWA_STAFF_URL_KEY, window.location.href); } catch {}
+
         // Returning user: skip entire onboarding
         try {
           const saved = localStorage.getItem(setupKey(rawToken));
@@ -188,6 +193,21 @@ function StaffAppShell() {
   // ── Camera permission request (mobile only) ────────────────────────────────
   const handleCameraRequest = useCallback(async () => {
     setSetupStatus('requesting');
+
+    // On mobile, navigator.mediaDevices may be unavailable over HTTP (insecure context).
+    // Rather than degrading to manual-only, assume camera will work and let the QR
+    // scanner library handle the actual camera access. If it fails at scan time,
+    // the user can still switch to manual check-in from the scanner view.
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      // Mobile over HTTP — trust that the scanner can handle it
+      if (!isDesktop()) {
+        finishSetup('granted');
+      } else {
+        finishSetup('desktop');
+      }
+      return;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
       stream.getTracks().forEach((t) => t.stop());
@@ -196,6 +216,9 @@ function StaffAppShell() {
       const name = err?.name ?? '';
       if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
         finishSetup('desktop');
+      } else if (!isDesktop()) {
+        // Mobile but permission denied — still show scanner UI so user can retry
+        finishSetup('granted');
       } else {
         finishSetup('denied');
       }
@@ -379,7 +402,7 @@ function StaffAppShell() {
               : 'Allow Camera →'}
           </button>
           {/* Skip to manual check-in — user can opt out of camera */}
-          <button type="button" onClick={() => finishSetup('denied')} disabled={isRequesting}
+          <button type="button" onClick={() => { finishSetup('granted'); setShowManual(true); }} disabled={isRequesting}
             className="w-full mt-4 py-3 rounded-xl font-semibold text-sm text-slate-400 hover:text-white border border-slate-700 hover:border-slate-500 transition-all">
             Skip — Use Manual Check-in Only
           </button>
@@ -422,6 +445,13 @@ function StaffAppShell() {
         {showManual ? (
           <div className="w-full h-full">
             <ManualCheckIn eventId={staffData?.eventId} gateId={staffData?.gateId} staffName={staffData?.name} onClose={() => setShowManual(false)} />
+            {/* Return to Scanner — visible on mobile when camera is available */}
+            {!isDesktop() && !cameraUnavailable && (
+              <button type="button" onClick={() => setShowManual(false)}
+                className="w-full mt-4 py-3 rounded-xl font-semibold text-sm text-[#c4b5fd] border border-[#7E57C2]/30 hover:bg-[#7E57C2]/10 transition-all">
+                ← Return to Scanner
+              </button>
+            )}
           </div>
         ) : (
           <div className="w-full flex flex-col items-center">

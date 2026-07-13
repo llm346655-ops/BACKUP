@@ -55,6 +55,28 @@ function DevStaffShortcut() {
 function App() {
   const { token } = useAuth();
 
+  // ── PWA staff redirect ─────────────────────────────────────────────────────
+  // When a staff member installed the PWA, we saved their staff URL.
+  // If the app opens at '/' in standalone/installed mode without a host auth
+  // token, redirect them back to their staff page.
+  // Only fires in standalone (installed PWA) mode — never in a regular browser
+  // tab, so hosts visiting '/' in a normal browser are unaffected.
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true;
+
+  if (!token && isStandalone && window.location.pathname === '/') {
+    try {
+      const savedStaffUrl = localStorage.getItem('explarax_pwa_staff_url');
+      if (savedStaffUrl && savedStaffUrl.includes('/staff')) {
+        const url = new URL(savedStaffUrl);
+        if (url.searchParams.get('token')) {
+          window.location.replace(url.pathname + url.search);
+          return null;
+        }
+      }
+    } catch { /* ignore — fall through to normal routing */ }
+  }
+
   return (
     <BrowserRouter>
       <Routes>

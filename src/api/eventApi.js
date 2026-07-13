@@ -60,6 +60,13 @@ export async function fetchAttendeeCount(eventId, token) {
   }
 
   const data = await res.json();
+
+  // The API may return a paginated response with a 'total' field,
+  // or a flat array. Use 'total' when available (it reflects ALL pages).
+  if (typeof data?.total === 'number') {
+    return data.total;
+  }
+
   const list = Array.isArray(data) ? data : (data?.data ?? data?.attendees ?? []);
   return list.length;
 }
@@ -134,16 +141,37 @@ export async function fetchEventCheckinState(eventIds, rawEvents) {
     ]),
   );
 
+  // Build lookup: event_id → start_time from the original API payload
+  const startTimeByEvent = new Map(
+    (rawEvents ?? []).map((e) => [
+      String(e.id ?? e.event_id),
+      e.start_time ?? e.starts_at ?? e.event_start ?? e.start_date_time ?? null,
+    ]),
+  );
+
   const now = Date.now();
 
   const result = new Map();
   for (const id of eventIds) {
     const sid  = String(id);
     const prep = prepByEvent.get(sid);
+    const startTime = startTimeByEvent.get(sid);
+    const endTime   = endTimeByEvent.get(sid);
+    const startMs   = startTime ? new Date(startTime).getTime() : null;
+    const endMs     = endTime ? new Date(endTime).getTime() : null;
 
-    // Sync complete → terminal state regardless of time
-    if (prep?.status === 'completed') {
-      result.set(sid, { status: 'completed', sync_status: 'complete', attendee_count: prep.attendee_count ?? 0 });
+    // ── Time-based terminal state: event has ended ──────────────────────────
+    // If end_time is in the past AND attendees exist, the event is COMPLETED.
+    // If end_time is in the past but no attendees exist, it was never prepared
+    // so it stays not_prepared.
+    const eventEnded = endMs !== null && endMs < now;
+
+    if (eventEnded && preparedEventIds.has(sid)) {
+      result.set(sid, {
+        status:         'completed',
+        sync_status:    prep?.status ?? null,
+        attendee_count: prep?.attendee_count ?? 0,
+      });
       continue;
     }
 
@@ -153,10 +181,13 @@ export async function fetchEventCheckinState(eventIds, rawEvents) {
       continue;
     }
 
+    // Attendees exist in Supabase → event has been prepared.
+    // Determine: prepared (not started) vs live (currently happening).
+    // NOTE: We check preparedEventIds (actual attendee presence) as the source of truth.
+    // A stale event_preparations record alone does NOT count — the attendees must exist.
     if (preparedEventIds.has(sid)) {
-      // Attendees exist — determine live vs prepared by time bounds
-      const endTime = endTimeByEvent.get(sid);
-      const isLive  = endTime ? new Date(endTime).getTime() < now : false;
+      const isLive = startMs !== null && startMs <= now;
+
       result.set(sid, {
         status:         isLive ? 'live' : 'prepared',
         sync_status:    prep?.status ?? null,
@@ -165,7 +196,8 @@ export async function fetchEventCheckinState(eventIds, rawEvents) {
       continue;
     }
 
-    // No attendees in Supabase — not prepared yet
+    // No attendees in Supabase — not prepared yet.
+    // But if event has not ended, it could still be 'not_prepared'.
     result.set(sid, { status: 'not_prepared', sync_status: null, attendee_count: 0 });
   }
 

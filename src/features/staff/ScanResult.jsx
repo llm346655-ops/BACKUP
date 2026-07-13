@@ -1,5 +1,16 @@
 import React, { useState, useRef, useCallback } from 'react';
 
+// ── Fallback UUID generation for insecure contexts (HTTP) ────────────────────
+function generateUUID() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 /**
  * ScanResult — Slice A2 QR Check-in Result Display
  *
@@ -106,20 +117,39 @@ export default function ScanResult({
   // ── handleBackendError — map edge function error codes to UI ────────────────
   const handleBackendError = useCallback((data) => {
     switch (data.error) {
-      case 'denied_already_used':
+      case 'denied_already_used': {
+        const name = data.ticketInfo?.userName ?? 'Unknown';
+        const gate = data.ticketInfo?.originalGate ?? 'Unknown Gate';
+        const time = data.ticketInfo?.checkinTime ?? '';
         triggerError(
-          `Already used at ${data.ticketInfo?.originalGate ?? 'Unknown Gate'} · ${data.ticketInfo?.checkinTime ?? ''}`,
-          `Confirm Identity: ${data.ticketInfo?.userName ?? 'Unknown'}`,
+          `Already used`,
+          `${name}\nGate: ${gate}${time ? `  •  Time: ${time}` : ''}`,
         );
         break;
+      }
       case 'denied_not_found':
-        triggerError('Ticket Not Found', 'This QR code does not exist in the database.');
+        triggerError('Ticket not found', data.message || 'This QR code does not match any registered attendee.');
         break;
-      case 'denied_invalid_event':
-        triggerError('Wrong Event', 'This ticket is for a different event.');
+      case 'denied_invalid_event': {
+        const name = data.ticketInfo?.userName ?? '';
+        const eventName = data.ticketInfo?.eventName ?? `Event #${data.ticketInfo?.eventId ?? '?'}`;
+        triggerError(
+          'Wrong event',
+          `Ticket belongs to another event${name ? `\n${name}` : ''}\nEvent: ${eventName}`,
+        );
+        break;
+      }
+      case 'invalid_params':
+        triggerError('Invalid request', data.message || 'Missing required scan parameters.');
+        break;
+      case 'server_error':
+        triggerError('Server error', 'Please try again. If the problem persists, contact an administrator.');
+        break;
+      case 'denied_unauthorized':
+        triggerError('Not authorized', 'You are not authorized to check in attendees for this event.');
         break;
       default:
-        triggerError('Check-in Failed', data.message || 'Unknown error occurred.');
+        triggerError('Check-in failed', data.message || 'An unexpected error occurred.');
     }
   }, [triggerError]);
 
@@ -136,7 +166,7 @@ export default function ScanResult({
 
     if (!noteMatch || !noteMatch[1]) {
       auditLog('invalid_vcard', { raw: rawQrString.substring(0, 100) });
-      triggerError('Invalid ticket', 'Could not find ticket ID in QR code.');
+      triggerError('Invalid ticket', 'This QR code is invalid or has been modified.');
       return;
     }
 
@@ -159,7 +189,7 @@ export default function ScanResult({
       gate: gateId,
       staff_id: staffId,
       event_id: eventId,
-      client_scan_id: crypto.randomUUID(),
+      client_scan_id: generateUUID(),
       method: 'qr_scan',
     };
 
@@ -235,7 +265,7 @@ export default function ScanResult({
         <h1 className="text-4xl font-black text-white mb-4 leading-tight">
           {errorDetails.title}
         </h1>
-        <p className="text-xl text-red-100 font-medium mb-12">
+        <p className="text-xl text-red-100 font-medium mb-12 whitespace-pre-line">
           {errorDetails.message}
         </p>
         {isNetworkError ? (

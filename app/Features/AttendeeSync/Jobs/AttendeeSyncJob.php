@@ -201,6 +201,18 @@ class AttendeeSyncJob implements ShouldQueue
             );
             unset($hmacKey); // clear from memory immediately
 
+            // ── Step 5b: Deduplicate on ticket_id at the job level ───────────
+            // The source API may return multiple records with the same ticket_id
+            // (e.g. same ticket assigned to multiple attendees). Since ticket_id
+            // is the primary key in Supabase, duplicates would collapse into one
+            // row anyway. Dedup here so $totalCount accurately reflects the
+            // number of unique attendees that will actually exist in Supabase.
+            $upsertDtos = collect($upsertDtos)
+                ->keyBy(fn (AttendeeUpsertDTO $dto) => $dto->ticket_id)
+                ->values()
+                ->all();
+            $totalCount = count($upsertDtos);
+
             // ── Step 6: Batch upsert to Supabase with live progress updates ──
             // Default batch size is 5 — small enough that multi-batch progress
             // updates are visible in the UI even for small test events.

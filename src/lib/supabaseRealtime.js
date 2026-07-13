@@ -26,6 +26,17 @@
 const SUPABASE_URL     = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '');
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
+// Fallback UUID for insecure contexts (HTTP) where crypto.randomUUID is unavailable
+function generateUUID() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 const WS_URL = SUPABASE_URL
   ? `${SUPABASE_URL.replace(/^https/, 'wss').replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${SUPABASE_ANON_KEY}&vsn=1.0.0`
   : null;
@@ -83,7 +94,7 @@ export function createRealtimeClient() {
   }
 
   function joinChannel(topic) {
-    const ref = crypto.randomUUID();
+    const ref = generateUUID();
     topicRefs.set(topic, ref);
     send({
       topic,

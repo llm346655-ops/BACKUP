@@ -27,6 +27,10 @@ export default defineConfig({
       devOptions: {
         enabled: true
       },
+      workbox: {
+        navigateFallback: 'index.html',
+        navigateFallbackAllowlist: [/^\//, /^\/staff/],
+      },
       manifest: {
         name: 'ExplaraX Check-In',
         short_name: 'Check-In',
@@ -34,6 +38,7 @@ export default defineConfig({
         theme_color: '#7E57C2',
         background_color: '#0f172a',
         display: 'standalone',
+        start_url: '.',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }

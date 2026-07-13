@@ -18,6 +18,18 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 
 const ID_DOC_OPTIONS = ['Aadhaar', 'PAN', 'Driving Licence', 'Passport', 'Other'];
 
+// ── Fallback UUID generation for insecure contexts (HTTP) ────────────────────
+function generateUUID() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  // Fallback: generate v4 UUID using Math.random (sufficient for client_scan_id)
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 // ── Simple fuzzy match — handles accents, apostrophes, case-insensitive ──────
 function fuzzyMatch(text, query) {
   if (!text || !query) return false;
@@ -101,7 +113,7 @@ function ManualCheckIn({ eventId, gateId, staffName, onClose }) {
       gate: gateId || 'unknown',
       staff_id: staffName || 'unknown',
       event_id: eventId,
-      client_scan_id: crypto.randomUUID(),
+      client_scan_id: generateUUID(),
       method: method,
       ...(idTypeValue ? { idType: idTypeValue } : {}),
     };

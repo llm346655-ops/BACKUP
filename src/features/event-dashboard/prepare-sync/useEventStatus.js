@@ -12,7 +12,7 @@
  * Instead, on every load we concurrently query Supabase to determine the
  * ground truth for each event:
  *   - Does event_attendees contain rows for this event_id?  → prepared/live
- *   - Does event_preparations have sync_status = 'complete'? → completed
+ *   - Does event_preparations have status = 'completed'?    → prepared/live (sync done)
  *   - Nothing in Supabase?                                  → not_prepared
  *
  * This makes the dashboard survive hard refreshes and tab restores correctly.
@@ -21,7 +21,6 @@
  *   'not_prepared'  — no attendees synced to Supabase yet
  *   'prepared'      — attendees synced, event end_time in future
  *   'live'          — attendees synced, event end_time in past (or unknown)
- *   'completed'     — sync_status = 'complete' in event_preparations
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -45,11 +44,12 @@ export function useEventStatus() {
 
       // Normalise the raw API shape to a consistent internal shape
       const baseEvents = raw.map((e) => ({
-        id:       String(e.id ?? e.event_id),
-        name:     e.name ?? e.title ?? e.event_name ?? '(Unnamed event)',
-        end_time: e.end_time ?? e.ends_at ?? e.event_end ?? e.end_date_time ?? null,
+        id:         String(e.id ?? e.event_id),
+        name:       e.name ?? e.title ?? e.event_name ?? '(Unnamed event)',
+        start_time: e.start_time ?? e.starts_at ?? e.event_start ?? e.start_date_time ?? null,
+        end_time:   e.end_time ?? e.ends_at ?? e.event_end ?? e.end_date_time ?? null,
         // Carry through any other fields the API returns (used by fetchEventCheckinState)
-        _raw:     e,
+        _raw:       e,
       }));
 
       if (!baseEvents.length) {
@@ -79,6 +79,7 @@ export function useEventStatus() {
         return {
           id:             e.id,
           name:           e.name,
+          start_time:     e.start_time,
           end_time:       e.end_time,
           status:         state.status,
           sync_status:    state.sync_status,

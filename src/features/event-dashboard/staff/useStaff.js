@@ -18,20 +18,7 @@ import {
 } from '../../../api/staffApi.js';
 import { signStaffToken } from '../../../lib/hmacLink.js';
 
-console.log('BUILD_ID = "A1-debug-001"');
-
-const STAFF_LINK_BASE =
-  import.meta.env.DEV
-    ? `${window.location.origin}/staff?token=`
-    : 'https://checkin.explarax.com/staff?token=';
-
-console.log({
-  BUILD_ID: 'A1-debug-001',
-  DEV: import.meta.env.DEV,
-  MODE: import.meta.env.MODE,
-  ORIGIN: window.location.origin,
-  STAFF_LINK_BASE,
-});
+const STAFF_LINK_BASE = `${window.location.origin}/staff?token=`;
 
 /** Duration (ms) a toast stays visible */
 const TOAST_DURATION_MS = 3500;

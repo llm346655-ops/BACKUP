@@ -13,6 +13,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "crypto-js": "^4.2.0",
     "framer-motion": "^12.40.0",
     "html5-qrcode": "^2.3.8",
     "react": "^18.3.1",
